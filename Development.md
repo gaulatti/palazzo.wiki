@@ -1,0 +1,138 @@
+# Development
+
+## Prerequisites
+
+- **Node.js 22+**
+- **Liquidsoap** — for running the audio engine locally
+- **Icecast2** — for the streaming server
+- **Docker** — optional, for containerised development
+
+## Local Setup
+
+```bash
+# Install dependencies
+npm install
+
+# Copy and configure environment
+cp .env.example .env
+
+# Start in watch mode
+npm run start:dev
+```
+
+The API starts on `http://localhost:3100`. Liquidsoap and Icecast2 must be running separately outside the container for local dev.
+
+## Scripts
+
+| Command | Description |
+|---------|-------------|
+| `npm run build` | Compile TypeScript (`nest build`) |
+| `npm run start` | Start production server |
+| `npm run start:dev` | Start with file watch and auto-restart |
+| `npm run start:debug` | Start with `--debug` flag |
+| `npm run start:prod` | Run compiled output (`node dist/src/main`) |
+| `npm run lint` | Lint with ESLint |
+| `npm run format` | Format with Prettier |
+
+## Project Structure
+
+```
+src/
+├── main.ts                 # Bootstrap — Fastify + CORS + listen
+├── app.module.ts           # Root module (ConfigModule + StreamModule)
+└── stream/
+    ├── stream.module.ts    # Feature module
+    ├── stream.controller.ts # REST endpoints
+    └── stream.service.ts   # Liquidsoap engine management
+```
+
+## Key Types
+
+```typescript
+// src/stream/stream.service.ts
+
+interface SongPayload {
+  url: string;
+  title?: string;
+  artist?: string;
+}
+
+interface InstantPayload {
+  url: string;
+  volume?: number;
+}
+
+interface MixerPayload {
+  songVolume?: number;
+  instantVolume?: number;
+  songMuted?: boolean;
+  instantMuted?: boolean;
+}
+```
+
+## Adding Features
+
+### New REST endpoints
+
+Add methods to `StreamController` and corresponding Telnet commands in `StreamService`:
+
+```typescript
+// stream.controller.ts
+@Post('my-endpoint')
+async myEndpoint(@Body() data: MyPayload) {
+  await this.streamService.myCommand(data);
+  return { ok: true };
+}
+
+// stream.service.ts
+async myCommand(data: MyPayload): Promise<void> {
+  await this.telnet(`my.command ${this.esc(data.field)}`);
+}
+```
+
+### New Liquidsoap sources
+
+Modify the script template in `StreamService.onModuleInit()` to add new sources, fallbacks, or processing chains. The Liquidsoap Telnet command reference is available at [liquidsoap.info](https://www.liquidsoap.info/doc-script/reference.html).
+
+## Docker Development
+
+```bash
+# Full containerised build and run
+docker compose up -d
+
+# Watch mode — auto-rebuild on source changes
+docker compose watch
+```
+
+## Telnet Debugging
+
+The Liquidsoap Telnet server listens on `127.0.0.1:14000` inside the container. Connect with:
+
+```bash
+# Inside the container
+telnet 127.0.0.1 14000
+
+# Useful commands
+songs.skip           # skip current song
+instants.skip        # stop all instants
+help                 # list available commands
+var.get songs        # inspect songs queue state
+```
+
+## TypeScript Config
+
+- **Target:** ES2022
+- **Module:** CommonJS
+- **Decorators:** Enabled (`experimentalDecorators`, `emitDecoratorMetadata`)
+- **Strict null checks:** Enabled
+- **Output:** `dist/`
+
+## Tech Stack
+
+| Component | Technology | Version |
+|-----------|-----------|---------|
+| HTTP framework | NestJS (Fastify adapter) | ^11 |
+| Audio engine | Liquidsoap | system package |
+| Stream server | Icecast2 | system package |
+| Language | TypeScript | ^5.7 |
+| Runtime | Node.js | 22 |

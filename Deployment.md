@@ -1,0 +1,146 @@
+# Deployment
+
+## Docker Compose (Recommended)
+
+```bash
+cp .env.example .env
+# edit .env with your configuration
+docker compose up -d
+```
+
+The API will be available at `http://localhost:3100` and the stream at `http://localhost:8000/stream`.
+
+### Docker Compose Configuration
+
+```yaml
+# compose.yml
+name: palazzo
+
+services:
+  palazzo:
+    build:
+      context: .
+    env_file: .env
+    environment:
+      - ICECAST_PORT=${ICECAST_PORT:-8000}
+      - ICECAST_SOURCE_PASSWORD=${ICECAST_SOURCE_PASSWORD:-palazzo-source}
+    ports:
+      - "127.0.0.1:${ICECAST_PORT:-8000}:${ICECAST_PORT:-8000}"
+    restart: unless-stopped
+```
+
+The Icecast port is bound to `127.0.0.1` on the host for security. If you need public access to the stream, change to port mapping to remove the bind address (or use a reverse proxy).
+
+### Watch Mode (Development)
+
+The Compose file includes `develop.watch` rules that automatically rebuild the container when source files, `package.json`, or TypeScript config change. Use `docker compose watch` instead of `docker compose up` to enable this.
+
+## Standalone Docker
+
+```bash
+docker build -t palazzo .
+docker run -d --name palazzo \
+  --env-file .env \
+  -p 3100:3100 \
+  -p 8000:8000 \
+  palazzo
+```
+
+## Container Structure
+
+```
+┌─────────────────────────────────────────────┐
+│                  Container                   │
+│                                             │
+│  docker-entrypoint.sh                       │
+│  ├─ Write /etc/icecast2/icecast.xml         │
+│  ├─ Start icecast2 daemon (port 8000)       │
+│  └─ exec node dist/main.js (port 3100)      │
+│       └─ Spawn liquidsoap (port 14000)      │
+│                                             │
+│  /app/                                      │
+│  ├─ dist/           compiled NestJS         │
+│  ├─ node_modules/                           │
+│  └─ package.json                            │
+│                                             │
+│  /tmp/palazzo/                              │
+│  └─ stream.liq     generated Liquidsoap cfg │
+│                                             │
+│  /etc/icecast2/                             │
+│  └─ icecast.xml    generated Icecast cfg    │
+└─────────────────────────────────────────────┘
+```
+
+## CI/CD (GitHub Actions)
+
+Push to `main` triggers automatic build and deployment.
+
+```mermaid
+flowchart LR
+    Push["Push to main"] --> Build["Build Job"]
+    Build --> GHCR["ghcr.io/.../palazzo:latest"]
+    GHCR --> Deploy["Deploy Job"]
+    Deploy --> Host["SSH to on-premises host"]
+    Host --> Pull["docker pull"]
+    Pull --> Stop["docker stop/rm old"]
+    Stop --> Run["docker run new"]
+```
+
+### Build Job
+
+- Checks out code
+- Logs into `ghcr.io` using `DEPLOYMENT_TOKEN` secret
+- Builds Docker image: `ghcr.io/<repo>/palazzo:latest`
+- Pushes to GitHub Container Registry
+
+### Deploy Job
+
+- SSHs into the deployment host using `DEPLOY_SSH_KEY`
+- Pulls the latest image
+- Stops and removes the existing `palazzo` container
+- Starts a new container with:
+  - Port `PALAZZO_PORT` mapped to internal `3100`
+  - Port `ICECAST_PORT` bound to `127.0.0.1` mapped to internal `8000`
+  - `ICECAST_SOURCE_PASSWORD` from secrets
+  - `--restart=always`
+
+### Required Secrets & Variables
+
+| Secret | Purpose |
+|--------|---------|
+| `DEPLOYMENT_TOKEN` | GitHub personal access token for GHCR |
+| `DEPLOY_HOST` | Deployment target hostname/IP |
+| `DEPLOY_USER` | SSH username |
+| `DEPLOY_SSH_KEY` | SSH private key for authentication |
+| `ICECAST_SOURCE_PASSWORD` | Icecast source password |
+
+| Variable | Purpose |
+|----------|---------|
+| `PALAZZO_PORT` | Host port for the API |
+| `ICECAST_PORT` | Host port for Icecast |
+
+## Reverse Proxy
+
+The API runs on port `3100` and the stream on port `8000`. Both are plain HTTP — use a reverse proxy like nginx or Caddy if you need HTTPS.
+
+Example nginx snippet:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name radio.example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3100;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection 'upgrade';
+        proxy_set_header Host $host;
+        proxy_cache_bypass $http_upgrade;
+    }
+
+    location /stream {
+        proxy_pass http://127.0.0.1:8000;
+    }
+}
+```
