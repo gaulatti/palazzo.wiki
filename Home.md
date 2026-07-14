@@ -1,5 +1,3 @@
-# Palazzo
-
 A self-hosted internet radio station controller. Palazzo manages a Liquidsoap process that streams audio to Icecast2, exposing a REST API so any web UI or automation tool can push songs, jingles, and live audio into the stream.
 
 The entire stack runs inside a single Docker container: Node.js (NestJS) + Liquidsoap + Icecast2.
