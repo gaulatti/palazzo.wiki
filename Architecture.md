@@ -58,6 +58,7 @@ The same flow applies to instants via `POST /instant`, using the `instants` queu
 | `stream/liquidsoap-telnet.client.ts` | Persistent command socket, serialized writes, incremental `END` framing, bounded reconnect |
 | `stream/liquidsoap-script.ts` | Deterministic Liquidsoap 2.4.5 script generator |
 | `stream/playback-telemetry.service.ts` | Current state, lifecycle deduplication, SSE replay journal, sampling, and Prometheus metrics |
+| `stream/metrics.interceptor.ts` | Normalized-route HTTP request count and duration instrumentation |
 
 ### Liquidsoap Engine
 
@@ -78,8 +79,9 @@ parses the protocol's standalone `END` response delimiter incrementally.
 The generated script observes the pulled `songs` source, not the API's command
 intent. Liquidsoap attaches the `playbackRequestId`, URL, title, and artist to
 each request and records actual `on_track` and end-position callbacks in a
-bounded 128-event engine journal. A 100 ms meter exposes RMS and peak; elapsed
-and estimated remaining time come directly from the active source.
+bounded 128-event engine journal. Separate 100 ms meters expose song, instant,
+and combined-output RMS and peak; elapsed and estimated remaining time come
+directly from the active song source.
 
 Palazzo polls the snapshot and journal at no more than 10 Hz, deduplicates the
 engine sequence, and publishes:
@@ -90,10 +92,11 @@ engine sequence, and publishes:
 - heartbeats approximately every 10 seconds.
 
 Every event carries a stable `instanceId`, per-process `bootId`, and monotonic
-Palazzo sequence. The SSE journal retains 512 events and honors
+Palazzo sequence. Every connection begins with a snapshot. The SSE journal retains 512 events and honors
 `Last-Event-ID`. If the command socket fails, the last-known track is marked
 stale rather than ended. Recovery reconciles from a fresh snapshot and bounded
-engine journal; an engine sequence rollback is treated as a Liquidsoap restart.
+engine journal. A failed child is restarted with capped exponential backoff;
+an engine sequence rollback is reconciled without fabricating a track end.
 
 Prometheus metrics intentionally use only fixed labels. Track IDs, URLs, titles,
 and artists never become metric labels.

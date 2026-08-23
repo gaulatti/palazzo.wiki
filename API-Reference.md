@@ -53,7 +53,8 @@ Push a song URL into the queue. Skips the currently playing track first so the n
 {
   "url": "https://example.com/song.mp3",
   "title": "My Song",
-  "artist": "Artist Name"
+  "artist": "Artist Name",
+  "playbackRequestId": "alcantara-command-42"
 }
 ```
 
@@ -62,6 +63,7 @@ Push a song URL into the queue. Skips the currently playing track first so the n
 | `url` | `string` | Yes | Publicly accessible audio file URL |
 | `title` | `string` | No | Display title for Icecast metadata |
 | `artist` | `string` | No | Artist name for Icecast metadata |
+| `playbackRequestId` | `string` | No | Caller correlation ID. Palazzo generates one when omitted. |
 
 **Response**
 
@@ -105,7 +107,8 @@ Push an instant audio URL into the queue.
 ```json
 {
   "url": "https://example.com/jingle.mp3",
-  "volume": 0.8
+  "volume": 0.8,
+  "playbackRequestId": "alcantara-instant-17"
 }
 ```
 
@@ -113,6 +116,7 @@ Push an instant audio URL into the queue.
 |-------|------|----------|-------------|
 | `url` | `string` | Yes | Publicly accessible audio file URL |
 | `volume` | `number` | No | Volume multiplier (0.0–1.0). Not yet wired. |
+| `playbackRequestId` | `string` | No | Caller correlation ID. Palazzo generates one when omitted. |
 
 **Response**
 
@@ -136,17 +140,20 @@ Stop all currently playing instant clips immediately.
 
 ### `GET /playback/state`
 
-Returns the latest Liquidsoap-derived snapshot. `telemetry.connected: false`
+Returns the latest Liquidsoap-derived snapshot. `liquidsoap.connected: false`
 and a non-null `staleSince` mean the track and measurements are last-known
 values. A transport failure never fabricates a track end.
 
 ```json
 {
+  "schemaVersion": 1,
   "instanceId": "palazzo-production",
   "bootId": "816f3e89-5010-4fea-8c3b-38bd72fb43ac",
   "sequence": 42,
+  "availability": "available",
   "status": "playing",
-  "telemetry": {
+  "liquidsoap": {
+    "running": true,
     "connected": true,
     "staleSince": null,
     "lastSampleAt": "2026-08-23T17:26:21.830Z"
@@ -160,30 +167,37 @@ values. A transport failure never fabricates a track end.
   },
   "positionSeconds": 12.4,
   "remainingSeconds": 187.6,
-  "levels": { "rms": 0.12, "peak": 0.31 }
+  "levels": {
+    "song": { "rms": 0.12, "peak": 0.31 },
+    "instant": { "rms": 0.0, "peak": 0.0 },
+    "output": { "rms": 0.12, "peak": 0.31 }
+  }
 }
 ```
 
 ### `GET /playback/events`
 
-Server-Sent Events with event types `track.started`, `track.ended`,
+Every connection starts with a complete versioned `snapshot` event. Subsequent
+event types include `track.started`, `track.ended`,
 `playback.position`, `audio.levels`, `heartbeat`, `telemetry.connected`, and
 `telemetry.disconnected`. IDs use `<bootId>:<sequence>`. Reconnect with the
 standard `Last-Event-ID` header to replay missed entries from the bounded
-512-event journal. If the ID belongs to an earlier boot, fetch
-`/playback/state` before resubscribing.
+512-event journal. An unavailable ID or earlier boot receives a fresh current
+snapshot instead of stale replay.
 
 ```text
-event: track.started
+event: snapshot
 id: 816f3e89-5010-4fea-8c3b-38bd72fb43ac:42
 data: {"instanceId":"palazzo-production","bootId":"...","sequence":42,...}
 ```
 
 ### `GET /metrics`
 
-Prometheus text exposition for connection state, sample age, playback state,
-position, RMS/peak, lifecycle counters, poll failures, reconnects, and active
-SSE subscribers. Metric labels are fixed and never contain track metadata.
+Prometheus text exposition for child/connection/degraded state, sample age,
+song/instant/output RMS and peak, lifecycle, parsing, polling, restarts,
+reconnects, replay-buffer/drop/coalescing behavior, active SSE subscribers, and
+HTTP count/duration by normalized route. Labels are fixed and never contain
+track metadata or request IDs.
 
 ---
 

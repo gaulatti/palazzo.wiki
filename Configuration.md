@@ -17,6 +17,7 @@ These are read by the running application:
 | `STREAM_NAME` | `Palazzo` | Public stream name shown in listener clients |
 | `STREAM_GENRE` | `Various` | Public stream genre metadata |
 | `BITRATE` | `128` | MP3 output bitrate in kbps |
+| `TELEMETRY_LEVEL_HZ` | `10` | Song, instant, and output level sampling rate, clamped to 1–10 Hz. Lower it for constrained appliances. |
 | `RTMP_URL` | *(disabled)* | Optional RTMP live input URL. When set, the stream mixes in this live source alongside songs and instants. |
 
 ## Reserved (Future)

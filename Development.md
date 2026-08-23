@@ -48,6 +48,7 @@ src/
     ├── stream.service.ts   # Liquidsoap engine management and polling
     ├── liquidsoap-script.ts # Versioned script generator
     ├── liquidsoap-telnet.client.ts # Persistent framed command client
+    ├── metrics.interceptor.ts # Bounded-cardinality HTTP metrics
     └── playback-telemetry.service.ts # State, SSE replay, and metrics
 ```
 
