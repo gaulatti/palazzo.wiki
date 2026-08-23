@@ -2,7 +2,9 @@
 
 Base URL: `http://localhost:3100`
 
-All endpoints return JSON. `Content-Type: application/json` is required for request bodies.
+Control and state endpoints return JSON. The event endpoint uses Server-Sent
+Events and metrics use Prometheus text. `Content-Type: application/json` is
+required for request bodies.
 
 ---
 
@@ -19,7 +21,13 @@ Returns stream health and metadata.
   "mount": "/stream",
   "streamName": "Palazzo",
   "running": true,
-  "uptime": 123456
+  "uptime": 123456,
+  "playback": {
+    "instanceId": "palazzo-production",
+    "bootId": "816f3e89-5010-4fea-8c3b-38bd72fb43ac",
+    "sequence": 42,
+    "status": "playing"
+  }
 }
 ```
 
@@ -29,6 +37,7 @@ Returns stream health and metadata.
 | `streamName` | `string` | Public stream name |
 | `running` | `boolean` | Whether the Liquidsoap process is alive |
 | `uptime` | `number` | Milliseconds since service start |
+| `playback` | `object` | Same authoritative snapshot returned by `GET /playback/state` |
 
 ---
 
@@ -57,8 +66,11 @@ Push a song URL into the queue. Skips the currently playing track first so the n
 **Response**
 
 ```json
-{ "ok": true }
+{ "ok": true, "playbackRequestId": "7592470c-5707-4e67-a6ef-bbc2417c1035" }
 ```
+
+The ID identifies the accepted request, not a predicted start. It reappears in
+telemetry only when Liquidsoap actually starts or ends that request.
 
 **Example**
 
@@ -105,7 +117,7 @@ Push an instant audio URL into the queue.
 **Response**
 
 ```json
-{ "ok": true }
+{ "ok": true, "playbackRequestId": "7cb27c2d-25ce-4201-82c0-e1773cde0732" }
 ```
 
 ### `POST /instant/stop`
@@ -117,6 +129,61 @@ Stop all currently playing instant clips immediately.
 ```json
 { "ok": true }
 ```
+
+---
+
+## Playback Telemetry
+
+### `GET /playback/state`
+
+Returns the latest Liquidsoap-derived snapshot. `telemetry.connected: false`
+and a non-null `staleSince` mean the track and measurements are last-known
+values. A transport failure never fabricates a track end.
+
+```json
+{
+  "instanceId": "palazzo-production",
+  "bootId": "816f3e89-5010-4fea-8c3b-38bd72fb43ac",
+  "sequence": 42,
+  "status": "playing",
+  "telemetry": {
+    "connected": true,
+    "staleSince": null,
+    "lastSampleAt": "2026-08-23T17:26:21.830Z"
+  },
+  "track": {
+    "playbackRequestId": "7592470c-5707-4e67-a6ef-bbc2417c1035",
+    "title": "My Song",
+    "artist": "Artist Name",
+    "url": "https://example.com/song.mp3",
+    "startedAt": "2026-08-23T17:26:21.020Z"
+  },
+  "positionSeconds": 12.4,
+  "remainingSeconds": 187.6,
+  "levels": { "rms": 0.12, "peak": 0.31 }
+}
+```
+
+### `GET /playback/events`
+
+Server-Sent Events with event types `track.started`, `track.ended`,
+`playback.position`, `audio.levels`, `heartbeat`, `telemetry.connected`, and
+`telemetry.disconnected`. IDs use `<bootId>:<sequence>`. Reconnect with the
+standard `Last-Event-ID` header to replay missed entries from the bounded
+512-event journal. If the ID belongs to an earlier boot, fetch
+`/playback/state` before resubscribing.
+
+```text
+event: track.started
+id: 816f3e89-5010-4fea-8c3b-38bd72fb43ac:42
+data: {"instanceId":"palazzo-production","bootId":"...","sequence":42,...}
+```
+
+### `GET /metrics`
+
+Prometheus text exposition for connection state, sample age, playback state,
+position, RMS/peak, lifecycle counters, poll failures, reconnects, and active
+SSE subscribers. Metric labels are fixed and never contain track metadata.
 
 ---
 

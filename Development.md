@@ -27,10 +27,12 @@ The API starts on `http://localhost:3100`. Liquidsoap and Icecast2 must be runni
 | Command | Description |
 |---------|-------------|
 | `npm run build` | Compile TypeScript (`nest build`) |
+| `npm test` | Build and run protocol, replay, recovery, and script tests |
+| `npm run typecheck` | Type-check without emitting files |
 | `npm run start` | Start production server |
 | `npm run start:dev` | Start with file watch and auto-restart |
 | `npm run start:debug` | Start with `--debug` flag |
-| `npm run start:prod` | Run compiled output (`node dist/src/main`) |
+| `npm run start:prod` | Run compiled output (`node dist/main.js`) |
 | `npm run lint` | Lint with ESLint |
 | `npm run format` | Format with Prettier |
 
@@ -43,7 +45,10 @@ src/
 └── stream/
     ├── stream.module.ts    # Feature module
     ├── stream.controller.ts # REST endpoints
-    └── stream.service.ts   # Liquidsoap engine management
+    ├── stream.service.ts   # Liquidsoap engine management and polling
+    ├── liquidsoap-script.ts # Versioned script generator
+    ├── liquidsoap-telnet.client.ts # Persistent framed command client
+    └── playback-telemetry.service.ts # State, SSE replay, and metrics
 ```
 
 ## Key Types
@@ -115,9 +120,14 @@ telnet 127.0.0.1 14000
 # Useful commands
 songs.skip           # skip current song
 instants.skip        # stop all instants
+palazzo.snapshot     # authoritative position, levels, and current metadata
+palazzo.events       # bounded engine lifecycle journal
 help                 # list available commands
-var.get songs        # inspect songs queue state
 ```
+
+The Telnet socket must remain loopback-only because Liquidsoap does not
+authenticate this protocol. Exercise public behavior through the private HTTP
+API rather than publishing port `14000`.
 
 ## TypeScript Config
 
@@ -132,7 +142,7 @@ var.get songs        # inspect songs queue state
 | Component | Technology | Version |
 |-----------|-----------|---------|
 | HTTP framework | NestJS (Fastify adapter) | ^11 |
-| Audio engine | Liquidsoap | system package |
+| Audio engine | Liquidsoap | 2.4.5 image digest |
 | Stream server | Icecast2 | system package |
 | Language | TypeScript | ^5.7 |
-| Runtime | Node.js | 22 |
+| Runtime | Node.js | 22.22.0 image digest |

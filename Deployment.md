@@ -22,9 +22,12 @@ services:
       context: .
     env_file: .env
     environment:
+      - PALAZZO_PORT=3100
+      - PALAZZO_INSTANCE_ID=${PALAZZO_INSTANCE_ID:-palazzo-local}
       - ICECAST_PORT=${ICECAST_PORT:-8000}
       - ICECAST_SOURCE_PASSWORD=${ICECAST_SOURCE_PASSWORD:-palazzo-source}
     ports:
+      - "127.0.0.1:${PALAZZO_PORT:-3100}:3100"
       - "127.0.0.1:${ICECAST_PORT:-8000}:${ICECAST_PORT:-8000}"
     restart: unless-stopped
 ```
@@ -41,8 +44,8 @@ The Compose file includes `develop.watch` rules that automatically rebuild the c
 docker build -t palazzo .
 docker run -d --name palazzo \
   --env-file .env \
-  -p 3100:3100 \
-  -p 8000:8000 \
+  -p 127.0.0.1:3100:3100 \
+  -p 127.0.0.1:8000:8000 \
   palazzo
 ```
 
@@ -99,10 +102,15 @@ flowchart LR
 - Pulls the latest image
 - Stops and removes the existing `palazzo` container
 - Starts a new container with:
-  - Port `PALAZZO_PORT` mapped to internal `3100`
+  - Port `PALAZZO_PORT` bound to `127.0.0.1` and mapped to internal `3100`
   - Port `ICECAST_PORT` bound to `127.0.0.1` mapped to internal `8000`
   - `ICECAST_SOURCE_PASSWORD` from secrets
   - `--restart=always`
+
+The image pins Liquidsoap 2.4.5 and Node 22.22.0 by immutable
+multi-architecture image digests. The build verifies both runtime versions.
+Update these digests deliberately and validate the generated script with the
+new Liquidsoap version before deployment.
 
 ### Required Secrets & Variables
 

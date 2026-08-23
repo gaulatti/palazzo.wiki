@@ -9,6 +9,7 @@ These are read by the running application:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PALAZZO_PORT` | `3100` | HTTP API listen port |
+| `PALAZZO_INSTANCE_ID` | `palazzo` | Stable logical instance ID attached to state and every event. Set explicitly in deployed environments. |
 | `ALLOWED_ORIGINS` | *(empty)* | Comma-separated additional CORS origins. `localhost`/`127.0.0.1` (any port) are always allowed. |
 | `ICECAST_MOUNT` | `/stream` | Icecast mount point |
 | `ICECAST_PORT` | `8000` | Icecast streaming port (inside container) |
@@ -63,7 +64,7 @@ Generated dynamically at startup in `/tmp/palazzo/stream.liq`. Key settings:
 
 | Setting | Value |
 |---------|-------|
-| Telnet port | `14000` (bind `0.0.0.0`) |
+| Telnet port | `14000` (bind `127.0.0.1`, container-internal only) |
 | Log level | `3` (info) |
 | Root access | Allowed (`init.allow_root = true`) |
 | Request queues | `songs` (sequential), `instants` (interrupt) |
@@ -75,5 +76,9 @@ Generated dynamically at startup in `/tmp/palazzo/stream.liq`. Key settings:
 
 - `ICECAST_PORT` — from `.env`, default `8000`
 - `ICECAST_SOURCE_PASSWORD` — from `.env`, default `palazzo-source`
+- `PALAZZO_PORT` — internal API is `3100`; host override defaults to `3100`
+- `PALAZZO_INSTANCE_ID` — defaults to `palazzo-local`
 
-The Icecast port is bound to `127.0.0.1` on the host by default for security. To expose it publicly, remove the `127.0.0.1` prefix from the port mapping.
+Both host mappings are loopback-only by default. Keep the API, SSE, metrics,
+and Liquidsoap command interfaces private. Expose Icecast through an approved
+reverse proxy or listener-facing port when required.

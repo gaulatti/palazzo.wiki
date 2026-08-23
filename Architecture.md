@@ -17,7 +17,7 @@ graph TB
         end
     end
 
-    NestJS -->|"Telnet :14000"| Liquid
+    NestJS -->|"Persistent Telnet :14000"| Liquid
     Liquid -->|"MP3"| Icecast
     Icecast -->|"HTTP stream"| Listeners["Listeners<br/>(browsers, apps)"]
     NestJS -->|"REST API"| Clients["Clients<br/>(web UI, automation)"]
@@ -55,6 +55,9 @@ The same flow applies to instants via `POST /instant`, using the `instants` queu
 | `stream/stream.module.ts` | Feature module registering the controller and service |
 | `stream/stream.controller.ts` | REST endpoints for status, songs, instants, mixer, and audio proxy |
 | `stream/stream.service.ts` | Core engine — generates Liquidsoap script, spawns process, sends Telnet commands |
+| `stream/liquidsoap-telnet.client.ts` | Persistent command socket, serialized writes, incremental `END` framing, bounded reconnect |
+| `stream/liquidsoap-script.ts` | Deterministic Liquidsoap 2.4.5 script generator |
+| `stream/playback-telemetry.service.ts` | Current state, lifecycle deduplication, SSE replay journal, sampling, and Prometheus metrics |
 
 ### Liquidsoap Engine
 
@@ -65,7 +68,35 @@ At startup, `StreamService.onModuleInit()` generates a Liquidsoap script at `/tm
 - **Optional RTMP input** — Live audio source mixed in when `RTMP_URL` is set.
 - **Icecast MP3 output** — Encoded at the configured bitrate, pushed to Icecast2 on `127.0.0.1`.
 
-Control is via Liquidsoap's built-in Telnet server on port `14000`.
+Control and telemetry use Liquidsoap's built-in Telnet server on port `14000`.
+It is bound to `127.0.0.1` inside the container because the protocol has no
+authentication. Palazzo keeps one connection open, serializes commands, and
+parses the protocol's standalone `END` response delimiter incrementally.
+
+### Authoritative Playback Telemetry
+
+The generated script observes the pulled `songs` source, not the API's command
+intent. Liquidsoap attaches the `playbackRequestId`, URL, title, and artist to
+each request and records actual `on_track` and end-position callbacks in a
+bounded 128-event engine journal. A 100 ms meter exposes RMS and peak; elapsed
+and estimated remaining time come directly from the active source.
+
+Palazzo polls the snapshot and journal at no more than 10 Hz, deduplicates the
+engine sequence, and publishes:
+
+- lifecycle events exactly once per observed engine sequence;
+- level samples at up to 10 Hz;
+- position/status samples at 1 Hz;
+- heartbeats approximately every 10 seconds.
+
+Every event carries a stable `instanceId`, per-process `bootId`, and monotonic
+Palazzo sequence. The SSE journal retains 512 events and honors
+`Last-Event-ID`. If the command socket fails, the last-known track is marked
+stale rather than ended. Recovery reconciles from a fresh snapshot and bounded
+engine journal; an engine sequence rollback is treated as a Liquidsoap restart.
+
+Prometheus metrics intentionally use only fixed labels. Track IDs, URLs, titles,
+and artists never become metric labels.
 
 ### Icecast2
 
