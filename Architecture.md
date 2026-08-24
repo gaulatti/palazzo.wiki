@@ -111,9 +111,9 @@ token as lifecycle control. The central Prometheus service reaches port 3100
 over `broadcast-control`; no separate public metrics listener exists. Palazzo
 does not use Dockerode in the active runtime, so it does not fabricate a Docker
 dependency metric.
-The prom-client active-handle and active-resource type families are omitted
-because library-defined async-resource names are not a closed label set; the
-remaining Node/process collector stays enabled.
+The prom-client active-handle, active-request, and active-resource type
+families are omitted because library-defined async-resource names are not a
+closed label set; the remaining Node/process collector stays enabled.
 
 ### Icecast2
 
