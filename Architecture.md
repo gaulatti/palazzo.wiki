@@ -99,8 +99,21 @@ stale rather than ended. Recovery reconciles from a fresh snapshot and bounded
 engine journal. A failed child is restarted with capped exponential backoff;
 an engine sequence rollback is reconciled without fabricating a track end.
 
-Prometheus metrics intentionally use only fixed labels. Track IDs, URLs, titles,
-and artists never become metric labels.
+Prometheus metrics combine the preserved playback/HTTP collector with
+prom-client's Node/process collector and bounded build identity. Liquidsoap
+poll, process-exit, Telnet-retry, and process-restart outcomes use fixed
+dependency/operation/result enums. HTTP methods, routes, and status classes are
+normalized to closed sets. Program and instance IDs, track IDs, URLs, titles,
+artists, credentials, and free-form errors never become metric labels.
+
+`GET /metrics` is part of the private API and requires the same mounted bearer
+token as lifecycle control. The central Prometheus service reaches port 3100
+over `broadcast-control`; no separate public metrics listener exists. Palazzo
+does not use Dockerode in the active runtime, so it does not fabricate a Docker
+dependency metric.
+The prom-client active-handle and active-resource type families are omitted
+because library-defined async-resource names are not a closed label set; the
+remaining Node/process collector stays enabled.
 
 ### Icecast2
 

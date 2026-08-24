@@ -49,7 +49,9 @@ The Compose file includes `develop.watch` rules that automatically rebuild the c
 ```bash
 docker build -t palazzo .
 docker run -d --name palazzo \
+  --network broadcast-control \
   --env-file .env \
+  --volume /etc/palazzo/control-token:/run/secrets/palazzo-control-token:ro \
   -p 127.0.0.1:3100:3100 \
   -p 127.0.0.1:8000:8000 \
   palazzo
@@ -100,6 +102,7 @@ flowchart LR
 - Checks out code
 - Logs into `ghcr.io` using `DEPLOYMENT_TOKEN` secret
 - Builds Docker image: `ghcr.io/<repo>/palazzo:latest`
+- Injects the Git commit SHA as the bounded `palazzo_build_info` version
 - Pushes to GitHub Container Registry
 
 ### Deploy Job
@@ -111,6 +114,8 @@ flowchart LR
   - Port `PALAZZO_PORT` bound to `127.0.0.1` and mapped to internal `3100`
   - Port `ICECAST_PORT` bound to `127.0.0.1` mapped to internal `8000`
   - `ICECAST_SOURCE_PASSWORD` from secrets
+  - `/etc/palazzo/control-token` mounted read-only for lifecycle and metrics authentication
+  - membership in the private `broadcast-control` network
   - `--restart=always`
 
 The image pins Liquidsoap 2.4.5 and Node 22.22.0 by immutable
@@ -132,6 +137,22 @@ new Liquidsoap version before deployment.
 |----------|---------|
 | `PALAZZO_PORT` | Host port for the API |
 | `ICECAST_PORT` | Host port for Icecast |
+| `PROGRAM_ID` | Alcantara program owned by this Palazzo instance |
+
+## Prometheus scrape dependency
+
+Application instrumentation and the authenticated endpoint live in Palazzo.
+The central `gaulatti/prometheus` deployment owns scrape configuration,
+storage, dashboards, and alerts. It must join `broadcast-control`, mount the
+same control token read-only, and scrape:
+
+```text
+http://palazzo:3100/metrics
+```
+
+Send the token in the `Authorization: Bearer ...` header. Do not put it in the
+URL, labels, logs, or repository configuration, and do not publish port 3100
+for scraping.
 
 ## Reverse Proxy
 

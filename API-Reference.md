@@ -208,11 +208,16 @@ data: {"instanceId":"palazzo-production","bootId":"...","sequence":42,...}
 
 ### `GET /metrics`
 
-Prometheus text exposition for child/connection/degraded state, sample age,
-song/instant/output RMS and peak, lifecycle, parsing, polling, restarts,
-reconnects, replay-buffer/drop/coalescing behavior, active SSE subscribers, and
-HTTP count/duration by normalized route. Labels are fixed and never contain
-track metadata or request IDs.
+Requires `Authorization: Bearer <control-token>` using the same mounted token
+as lifecycle control. Missing or invalid credentials return `401`.
+
+Prometheus text exposition includes service/build identity, Node/process
+collectors, child/connection/degraded state, sample age, song/instant/output
+RMS and peak, lifecycle, parsing, polling, bounded Liquidsoap dependency and
+retry outcomes, replay-buffer/drop/coalescing behavior, active SSE subscribers,
+and HTTP count/duration by normalized route. Labels are closed enums and never
+contain program or instance IDs, track metadata, request IDs, URLs,
+credentials, or free-form errors.
 
 ---
 
