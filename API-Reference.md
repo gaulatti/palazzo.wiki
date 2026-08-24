@@ -130,7 +130,7 @@ Push an instant audio URL into the queue.
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `url` | `string` | Yes | Publicly accessible audio file URL |
-| `volume` | `number` | No | Volume multiplier (0.0–1.0). Not yet wired. |
+| `volume` | `number` | No | Per-instant linear gain (0.0–1.0), multiplied by the instant bus and main output gains. |
 | `playbackRequestId` | `string` | No | Caller correlation ID. Palazzo generates one when omitted. |
 
 **Response**
@@ -218,14 +218,20 @@ track metadata or request IDs.
 
 ## Mixer
 
+### `GET /mixer`
+
+Returns the mixer state currently applied to Liquidsoap.
+
 ### `PUT /mixer`
 
-Update volume and mute settings. **Currently a no-op stub** — Liquidsoap-level mixer controls are not yet implemented.
+Update the live Liquidsoap song, instant, and main output gains. Muting a bus
+sets its effective gain to zero while retaining its configured volume.
 
 **Request Body**
 
 ```json
 {
+  "mainVolume": 1,
   "songVolume": 0.8,
   "instantVolume": 0.5,
   "songMuted": false,
@@ -235,6 +241,7 @@ Update volume and mute settings. **Currently a no-op stub** — Liquidsoap-level
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
+| `mainVolume` | `number` | No | Final radio output gain (0.0–1.0) |
 | `songVolume` | `number` | No | Song queue volume (0.0–1.0) |
 | `instantVolume` | `number` | No | Instant queue volume (0.0–1.0) |
 | `songMuted` | `boolean` | No | Mute the song queue |
@@ -242,9 +249,10 @@ Update volume and mute settings. **Currently a no-op stub** — Liquidsoap-level
 
 **Response**
 
-```json
-{ "ok": true }
-```
+The response is the complete applied mixer state. Invalid gains or toggle
+types return `400`; Liquidsoap command failures return an error and do not
+advance Palazzo's reported mixer state. The normalized `/mixer` HTTP metrics
+distinguish successful and failed requests without exposing content labels.
 
 ---
 

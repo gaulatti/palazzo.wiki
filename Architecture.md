@@ -65,7 +65,8 @@ The same flow applies to instants via `POST /instant`, using the `instants` queu
 At startup, `StreamService.onModuleInit()` generates a Liquidsoap script at `/tmp/palazzo/stream.liq` and spawns the process. The script defines:
 
 - **`songs` request queue** — Sequential, gapless main playlist. Tracks play one after another.
-- **`instants` request queue** — Short clips that interrupt and overlay the current song.
+- **`instants` request queue** — Short clips that overlay the current song. Each request's gain is multiplied by the operator-controlled instant bus.
+- **Interactive mixer** — Telnet-controlled song, instant, and main gains are applied inside Liquidsoap; mute is an effective zero gain.
 - **Optional RTMP input** — Live audio source mixed in when `RTMP_URL` is set.
 - **Icecast MP3 output** — Encoded at the configured bitrate, pushed to Icecast2 on `127.0.0.1`.
 
