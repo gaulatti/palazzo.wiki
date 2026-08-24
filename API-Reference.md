@@ -6,6 +6,21 @@ Control and state endpoints return JSON. The event endpoint uses Server-Sent
 Events and metrics use Prometheus text. `Content-Type: application/json` is
 required for request bodies.
 
+## Broadcast Automation Lifecycle
+
+Lifecycle routes are private, program-scoped, and authenticated with
+`Authorization: Bearer <token>`. Mutations also require `Idempotency-Key` and
+`X-Command-Sequence` headers.
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/v1/programs/{programId}/automation` | Read requested/actual automation state, readiness, dependencies, playback, timestamps, and last command |
+| `POST` | `/v1/programs/{programId}/automation/start` | Reach Ready without restarting Liquidsoap or Icecast |
+| `POST` | `/v1/programs/{programId}/automation/stop` | Flush songs/instants and reach idle without disconnecting Icecast |
+
+See [Broadcast Lifecycle](Broadcast-Lifecycle) for state, idempotency, failure,
+security, and recovery semantics.
+
 ---
 
 ## Status

@@ -9,7 +9,10 @@ These are read by the running application:
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `PALAZZO_PORT` | `3100` | HTTP API listen port |
-| `PALAZZO_INSTANCE_ID` | `palazzo` | Stable logical instance ID attached to state and every event. Set explicitly in deployed environments. |
+| `PROGRAM_ID` | *(required)* | Alcantara program owned by this Palazzo instance |
+| `PALAZZO_INSTANCE_ID` | `palazzo` | Stable logical appliance ID attached to state and every event. Set explicitly in deployed environments. |
+| `PALAZZO_CONTROL_TOKEN_FILE` | `/run/secrets/palazzo-control-token` | Mounted bearer-token file for private lifecycle control |
+| `LIFECYCLE_TRANSITION_TIMEOUT_MS` | `5000` | Bounded Start readiness and Stop idle wait |
 | `ALLOWED_ORIGINS` | *(empty)* | Comma-separated additional CORS origins. `localhost`/`127.0.0.1` (any port) are always allowed. |
 | `ICECAST_MOUNT` | `/stream` | Icecast mount point |
 | `ICECAST_PORT` | `8000` | Icecast streaming port (inside container) |

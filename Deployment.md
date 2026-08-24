@@ -1,5 +1,11 @@
 # Deployment
 
+Lifecycle-enabled production deployment requires the private
+`broadcast-control` Docker network and a non-empty
+`/etc/palazzo/control-token` on the host, plus the repository Actions variable
+`PROGRAM_ID`. The workflow fails closed when a prerequisite is absent, mounts
+the token read-only, and never creates or rotates production credentials.
+
 ## Docker Compose (Recommended)
 
 ```bash

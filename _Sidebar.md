@@ -1,6 +1,7 @@
 - [Home](Home)
 - [Architecture](Architecture)
 - [API Reference](API-Reference)
+- [Broadcast Lifecycle](Broadcast-Lifecycle)
 - [Configuration](Configuration)
 - [Deployment](Deployment)
 - [Development](Development)
