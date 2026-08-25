@@ -13,6 +13,7 @@ graph TB
         NestJS["NestJS (Palazzo)<br/>Fastify :3100"]
         subgraph Liquid["Liquidsoap Engine"]
             Songs["songs queue<br/>(main playlist)"]
+            Intros["intros queue<br/>(recorded song intros)"]
             Instants["instants queue<br/>(jingles/SFX)"]
         end
     end
@@ -65,6 +66,8 @@ The same flow applies to instants via `POST /instant`, using the `instants` queu
 At startup, `StreamService.onModuleInit()` generates a Liquidsoap script at `/tmp/palazzo/stream.liq` and spawns the process. The script defines:
 
 - **`songs` request queue** — Sequential, gapless main playlist. Tracks play one after another.
+- **`intros` request queue** — Pre-resolved recorded intros gated to the
+  matching parent song ID and mixed with song-only ducking and per-item gain/fades.
 - **`instants` request queue** — Short clips that overlay the current song. Each request's gain is multiplied by the operator-controlled instant bus.
 - **Interactive mixer** — Telnet-controlled song, instant, and main gains are applied inside Liquidsoap; mute is an effective zero gain.
 - **Optional RTMP input** — Live audio source mixed in when `RTMP_URL` is set.
@@ -167,6 +170,8 @@ stateDiagram-v2
 
 - **Songs** play sequentially with gapless transitions. Pushing a new song skips the current one.
 - **Instants** play over the current song and stop when done. Can be skipped en masse.
+- **Intros** play only over their correlated song. They never replace or duck
+  manual instants and cannot become available without the matching song.
 - **RTMP** is an optional continuous live input, mixed alongside songs and instants.
 
 ## Lifecycle

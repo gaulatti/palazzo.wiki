@@ -120,7 +120,9 @@ telnet 127.0.0.1 14000
 
 # Useful commands
 songs.skip           # skip current song
+intros.skip          # stop the armed recorded intro
 instants.skip        # stop all instants
+palazzo.arm_intro ID # arm a prepared intro for one parent song
 palazzo.snapshot     # authoritative position, levels, and current metadata
 palazzo.events       # bounded engine lifecycle journal
 help                 # list available commands

@@ -6,6 +6,38 @@ Control and state endpoints return JSON. The event endpoint uses Server-Sent
 Events and metrics use Prometheus text. `Content-Type: application/json` is
 required for request bodies.
 
+## Program-scoped playback
+
+New Alcantara callers use `/v1/programs/{programId}`. Every route requires
+`Authorization: Bearer <control-token>`; another program returns 404 after
+authentication.
+
+`POST /v1/programs/{programId}/playback/song` also requires
+`Idempotency-Key` and accepts a `song` plus optional recorded `intro`.
+Both assets carry the path `programId`, an authoritative `playbackId`, and
+their authoritative URL. Song metadata is optional. Intro settings are
+`gain`, `duckGain`, `fadeInSeconds`, and `fadeOutSeconds`.
+
+Palazzo resolves both assets before replacing the song, durably reserves the
+key, and gates the dedicated intro queue to the exact parent song ID. An intro
+failure continues song-only and emits `intro.failed`; a song failure changes
+neither queue. Duplicate keys return the original IDs with `duplicate: true`
+without audible replay, including after process restart.
+
+| Method | Path |
+| --- | --- |
+| POST | `/v1/programs/{programId}/playback/song/stop` |
+| POST | `/v1/programs/{programId}/playback/instant` |
+| POST | `/v1/programs/{programId}/playback/instant/stop` |
+| GET | `/v1/programs/{programId}/playback/state` |
+| GET | `/v1/programs/{programId}/playback/events` |
+| GET, PUT | `/v1/programs/{programId}/mixer` |
+
+The SSE contract adds `intro.started`, `intro.ended`, and
+`intro.failed`, correlated by intro playback ID, parent song playback ID,
+program ID, request ID, and URL. State includes active or failed intro state
+plus intro RMS/peak.
+
 ## Broadcast Automation Lifecycle
 
 Lifecycle routes are private, program-scoped, and authenticated with

@@ -32,8 +32,8 @@ Icecast. It reaches Ready only when the Liquidsoap child, private Telnet
 control/telemetry bridge, and Icecast source output are healthy. No queued or
 audible song is required.
 
-Stop sends Liquidsoap 2.4.5's `flush_and_skip` command to both the `songs` and
-`instants` request queues. Palazzo then waits for authoritative song idle and
+Stop sends Liquidsoap 2.4.5's `flush_and_skip` command to the `songs`,
+`instants`, and dedicated `intros` request queues. Palazzo then waits for authoritative song idle and
 zero instant activity. Liquidsoap and Icecast continue their safe idle output,
 so listener transport remains connected and a later Start has no stale program
 material.
@@ -62,6 +62,14 @@ Another program ID returns 404 after authentication. Duplicate delivery of the
 same key/action/sequence returns current state without repeating effects. A key
 reused for another command or a stale sequence returns 409. Tokens and raw
 idempotency keys are not retained, returned, logged, or used as metric labels.
+
+The program-scoped playback surface uses the same bearer and readiness
+boundary. Its durable playout journal provides at-most-once song-intro delivery
+across retries and restarts. Legacy root playback routes remain temporarily for
+migration; new Alcantara callers use `/v1/programs/{programId}/playback/*`.
+The journal defaults to
+`/var/lib/palazzo/fillers/playout-commands.json` on the existing persistent
+`palazzo-fillers` volume.
 
 ## Configuration and recovery
 
