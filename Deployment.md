@@ -84,15 +84,35 @@ docker run -d --name palazzo \
 
 ## CI/CD (GitHub Actions)
 
-Push to `main` triggers automatic build and deployment.
+Push to `main` triggers automatic build and deployment. Repository variable
+`ON_PREMISES=true` selects the established SSH path. When the variable is false
+or absent, the workflow assumes `palazzo-github-deploy`, discovers exactly one
+running instance tagged `Name=macondo-services`, and deploys to Cumulus through
+SSM. Both paths fail closed when their prerequisites are unavailable.
+
+Bootstrap and update the service-owned AWS resources from `infra`; see
+`infra/README.md`. Macondo provides only the generic Cumulus host identifiers
+consumed by this stack and owns no Palazzo-specific resources or permissions.
+
+The service-owned CDK stack in `infra` creates the retained broadcast-control
+and Icecast secrets, the `palazzo-github-deploy` role, the Palazzo log group,
+the host-role grants, and `palazzo.gaulatti.com`. Macondo grants no
+Palazzo-specific permissions. Secret values are read only by the Cumulus
+instance role. The deploy creates the private `broadcast-control` network,
+keeps the control API on loopback/private Docker networking, exposes only the
+Icecast stream through nginx, and preserves the candidate health check and
+rollback contract.
 
 ```mermaid
 flowchart LR
     Push["Push to main"] --> Build["Build Job"]
     Build --> GHCR["ghcr.io/.../palazzo:latest"]
     GHCR --> Deploy["Deploy Job"]
-    Deploy --> Host["SSH to on-premises host"]
+    Deploy --> Gate{"ON_PREMISES=true?"}
+    Gate -->|yes| Host["SSH to on-premises host"]
+    Gate -->|no| Cumulus["OIDC and SSM to Cumulus"]
     Host --> Pull["docker pull"]
+    Cumulus --> Pull
     Pull --> Stop["docker stop/rm old"]
     Stop --> Run["docker run new"]
 ```
@@ -107,7 +127,8 @@ flowchart LR
 
 ### Deploy Job
 
-- SSHs into the deployment host using `DEPLOY_SSH_KEY`
+- Uses SSH and `DEPLOY_SSH_KEY` when `ON_PREMISES=true`
+- Otherwise uses GitHub OIDC, Route 53, and SSM for Cumulus
 - Pulls the latest image
 - Stops and removes the existing `palazzo` container
 - Starts a new container with:
