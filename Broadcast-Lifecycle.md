@@ -10,17 +10,17 @@ normal Start and Stop commands.
 ```mermaid
 stateDiagram-v2
     [*] --> ReconciliationRequired: Palazzo process boot
-    ReconciliationRequired --> Starting: authenticated Start
-    ReconciliationRequired --> Stopping: authenticated Stop
+    ReconciliationRequired --> Starting: Start command
+    ReconciliationRequired --> Stopping: Stop command
     Starting --> Ready: Liquidsoap + control + Icecast healthy
     Starting --> Failed: readiness timeout
     Ready --> Degraded: dependency loss
     Degraded --> Ready: dependency recovery
-    Ready --> Stopping: authenticated Stop
-    Degraded --> Stopping: authenticated Stop
+    Ready --> Stopping: Stop command
+    Degraded --> Stopping: Stop command
     Stopping --> Stopped: queues flushed + authoritative idle
     Stopping --> Failed: clear or idle confirmation fails
-    Stopped --> Starting: authenticated Start
+    Stopped --> Starting: Start command
 ```
 
 Process or container startup never restores a previous command as successful.
@@ -42,15 +42,15 @@ Queue exhaustion, silence, a control disconnect, Liquidsoap failure, or Icecast
 failure never becomes an explicit Stop. Dependency loss reports `degraded`
 while preserving the requested state.
 
-## Private authenticated API
+## Private API
 
 The supplied Compose stack binds the API to host loopback and joins the private
 external `broadcast-control` network. Only the Icecast listener interface may
 be exposed separately.
 
-Every lifecycle request needs `Authorization: Bearer <token>`. Start and Stop
-also require `Idempotency-Key` and a monotonically increasing positive
-`X-Command-Sequence`.
+Network isolation is the access boundary, so lifecycle requests do not need an
+application credential. Start and Stop require `Idempotency-Key` and a
+monotonically increasing positive `X-Command-Sequence`.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -58,12 +58,12 @@ also require `Idempotency-Key` and a monotonically increasing positive
 | `POST` | `/v1/programs/{programId}/automation/start` | Reconcile to running/Ready without restarting transport |
 | `POST` | `/v1/programs/{programId}/automation/stop` | Flush program material and reconcile to idle/Stopped |
 
-Another program ID returns 404 after authentication. Duplicate delivery of the
+Another program ID returns 404. Duplicate delivery of the
 same key/action/sequence returns current state without repeating effects. A key
-reused for another command or a stale sequence returns 409. Tokens and raw
-idempotency keys are not retained, returned, logged, or used as metric labels.
+reused for another command or a stale sequence returns 409. Raw idempotency
+keys are not retained, returned, logged, or used as metric labels.
 
-The program-scoped playback surface uses the same bearer and readiness
+The program-scoped playback surface uses the same private network and readiness
 boundary. Its durable playout journal provides at-most-once song-intro delivery
 across retries and restarts. Legacy root playback routes remain temporarily for
 migration; new Alcantara callers use `/v1/programs/{programId}/playback/*`.
@@ -77,21 +77,17 @@ Set:
 
 - `PROGRAM_ID` to the Alcantara program identity;
 - `PALAZZO_INSTANCE_ID` to the stable appliance identity;
-- `PALAZZO_CONTROL_TOKEN_FILE` to the mounted control-token file; and
 - `LIFECYCLE_TRANSITION_TIMEOUT_MS` to the bounded readiness/idle wait.
 
-Create the shared network and local secret before Compose startup:
+Create the shared network before Compose startup:
 
 ```bash
 docker network create broadcast-control
-mkdir -p secrets
-openssl rand -hex 32 > secrets/palazzo-control-token
 ```
 
-The production workflow requires the host to have a non-empty
-`/etc/palazzo/control-token`, the `broadcast-control` network, and a configured
-`PROGRAM_ID` Actions variable. It mounts the host token read-only and does not
-create or rotate production credentials.
+The production workflow requires the `broadcast-control` network and a
+configured `PROGRAM_ID` Actions variable. Port 3100 remains bound to host
+loopback and the private Docker network.
 
 Recovery checks:
 

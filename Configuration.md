@@ -11,7 +11,6 @@ These are read by the running application:
 | `PALAZZO_PORT` | `3100` | HTTP API listen port |
 | `PROGRAM_ID` | *(required)* | Alcantara program owned by this Palazzo instance |
 | `PALAZZO_INSTANCE_ID` | `palazzo` | Stable logical appliance ID attached to state and every event. Set explicitly in deployed environments. |
-| `PALAZZO_CONTROL_TOKEN_FILE` | `/run/secrets/palazzo-control-token` | Mounted bearer-token file for private lifecycle control and Prometheus scraping |
 | `PALAZZO_BUILD_VERSION` | `development` | Bounded image revision exposed by `palazzo_build_info`; CI injects the Git commit SHA |
 | `LIFECYCLE_TRANSITION_TIMEOUT_MS` | `5000` | Bounded Start readiness and Stop idle wait |
 | `ALLOWED_ORIGINS` | *(empty)* | Comma-separated additional CORS origins. `localhost`/`127.0.0.1` (any port) are always allowed. |
@@ -85,6 +84,7 @@ Generated dynamically at startup in `/tmp/palazzo/stream.liq`. Key settings:
 - `PALAZZO_INSTANCE_ID` — defaults to `palazzo-local`
 
 Both host mappings are loopback-only by default. Keep the API, SSE, metrics,
-and Liquidsoap command interfaces private. Metrics also require the mounted
-control token. Expose Icecast through an approved reverse proxy or
-listener-facing port when required.
+and Liquidsoap command interfaces private. Palazzo does not require an
+application bearer token on these private interfaces; host and Docker-network
+isolation are the access boundary. Expose Icecast through an approved reverse
+proxy or listener-facing port when required.

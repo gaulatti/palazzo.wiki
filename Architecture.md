@@ -109,9 +109,9 @@ dependency/operation/result enums. HTTP methods, routes, and status classes are
 normalized to closed sets. Program and instance IDs, track IDs, URLs, titles,
 artists, credentials, and free-form errors never become metric labels.
 
-`GET /metrics` is part of the private API and requires the same mounted bearer
-token as lifecycle control. The central Prometheus service reaches port 3100
-over `broadcast-control`; no separate public metrics listener exists. Palazzo
+`GET /metrics` is part of the private API and has no application credential.
+The central Prometheus service reaches port 3100 over `broadcast-control`; no
+separate public metrics listener exists. Palazzo
 does not use Dockerode in the active runtime, so it does not fabricate a Docker
 dependency metric.
 The prom-client active-handle, active-request, and active-resource type

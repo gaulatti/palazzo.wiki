@@ -8,9 +8,10 @@ required for request bodies.
 
 ## Program-scoped playback
 
-New Alcantara callers use `/v1/programs/{programId}`. Every route requires
-`Authorization: Bearer <control-token>`; another program returns 404 after
-authentication.
+New Alcantara callers use `/v1/programs/{programId}`. The API is available only
+on host loopback and the private `broadcast-control` Docker network; it does not
+use an application bearer token. This single-program appliance accepts only its
+configured `PROGRAM_ID`, and another program returns 404.
 
 `POST /v1/programs/{programId}/playback/song` also requires
 `Idempotency-Key` and accepts a `song` plus optional recorded `intro`.
@@ -40,9 +41,9 @@ plus intro RMS/peak.
 
 ## Broadcast Automation Lifecycle
 
-Lifecycle routes are private, program-scoped, and authenticated with
-`Authorization: Bearer <token>`. Mutations also require `Idempotency-Key` and
-`X-Command-Sequence` headers.
+Lifecycle routes are private and program-scoped. Network isolation is the
+access boundary; no application credential is required. Mutations still
+require `Idempotency-Key` and `X-Command-Sequence` headers.
 
 | Method | Path | Description |
 | --- | --- | --- |
@@ -240,8 +241,9 @@ data: {"instanceId":"palazzo-production","bootId":"...","sequence":42,...}
 
 ### `GET /metrics`
 
-Requires `Authorization: Bearer <control-token>` using the same mounted token
-as lifecycle control. Missing or invalid credentials return `401`.
+This endpoint is private but unauthenticated at the application layer. It is
+reachable only through host loopback or the private `broadcast-control`
+network; do not expose port 3100 publicly.
 
 Prometheus text exposition includes service/build identity, Node/process
 collectors, child/connection/degraded state, sample age, song/instant/output

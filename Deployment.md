@@ -1,10 +1,9 @@
 # Deployment
 
 Lifecycle-enabled production deployment requires the private
-`broadcast-control` Docker network and a non-empty
-`/etc/palazzo/control-token` on the host, plus the repository Actions variable
-`PROGRAM_ID`. The workflow fails closed when a prerequisite is absent, mounts
-the token read-only, and never creates or rotates production credentials.
+`broadcast-control` Docker network plus the repository Actions variable
+`PROGRAM_ID`. The workflow fails closed when a prerequisite is absent and
+keeps the API on host loopback and the private Docker network.
 
 ## Docker Compose (Recommended)
 
@@ -51,7 +50,6 @@ docker build -t palazzo .
 docker run -d --name palazzo \
   --network broadcast-control \
   --env-file .env \
-  --volume /etc/palazzo/control-token:/run/secrets/palazzo-control-token:ro \
   -p 127.0.0.1:3100:3100 \
   -p 127.0.0.1:8000:8000 \
   palazzo
@@ -94,11 +92,11 @@ Bootstrap and update the service-owned AWS resources from `infra`; see
 `infra/README.md`. Macondo provides only the generic Cumulus host identifiers
 consumed by this stack and owns no Palazzo-specific resources or permissions.
 
-The service-owned CDK stack in `infra` creates the retained broadcast-control
-and Icecast secrets, the `palazzo-github-deploy` role, the Palazzo log group,
-the host-role grants, and `palazzo.gaulatti.com`. Macondo grants no
-Palazzo-specific permissions. Secret values are read only by the Cumulus
-instance role. The deploy creates the private `broadcast-control` network,
+The service-owned CDK stack in `infra` creates the retained Icecast secret, the
+`palazzo-github-deploy` role, the host-role grants, and
+`palazzo.gaulatti.com`. Macondo grants no Palazzo-specific permissions. The
+Icecast secret is read only by the Cumulus instance role. The deploy creates
+the private `broadcast-control` network,
 keeps the control API on loopback/private Docker networking, exposes only the
 Icecast stream through nginx, and preserves the candidate health check and
 rollback contract.
@@ -135,8 +133,8 @@ flowchart LR
   - Port `PALAZZO_PORT` bound to `127.0.0.1` and mapped to internal `3100`
   - Port `ICECAST_PORT` bound to `127.0.0.1` mapped to internal `8000`
   - `ICECAST_SOURCE_PASSWORD` from secrets
-  - `/etc/palazzo/control-token` mounted read-only for lifecycle and metrics authentication
   - membership in the private `broadcast-control` network
+  - Docker's bounded host-local `local` log driver (three 10 MB files)
   - `--restart=always`
 
 The image pins Liquidsoap 2.4.5 and Node 22.22.0 by immutable
@@ -162,18 +160,16 @@ new Liquidsoap version before deployment.
 
 ## Prometheus scrape dependency
 
-Application instrumentation and the authenticated endpoint live in Palazzo.
+Application instrumentation and the private endpoint live in Palazzo.
 The central `gaulatti/prometheus` deployment owns scrape configuration,
-storage, dashboards, and alerts. It must join `broadcast-control`, mount the
-same control token read-only, and scrape:
+storage, dashboards, and alerts. It must join `broadcast-control` and scrape:
 
 ```text
 http://palazzo:3100/metrics
 ```
 
-Send the token in the `Authorization: Bearer ...` header. Do not put it in the
-URL, labels, logs, or repository configuration, and do not publish port 3100
-for scraping.
+No application credential is required on the private network. Do not publish
+port 3100 for scraping.
 
 ## Reverse Proxy
 
