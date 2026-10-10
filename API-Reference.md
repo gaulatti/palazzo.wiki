@@ -39,6 +39,30 @@ The SSE contract adds `intro.started`, `intro.ended`, and
 program ID, request ID, and URL. State includes active or failed intro state
 plus intro RMS/peak.
 
+## Program audio return
+
+`GET /v1/programs/{programId}/output/audio` forwards this appliance's configured
+Icecast output on the private control network. The configured `PROGRAM_ID` is
+enforced before opening the connection; another program returns 404. The API
+requires no public DNS address or additional configuration: it reads the same
+`ICECAST_PORT` and `ICECAST_MOUNT` used by Liquidsoap. It connects only to
+loopback, requests audio without interleaved Icecast metadata, preserves the
+producer's audio content type, and forwards bytes incrementally with normal
+stream backpressure. It does not issue a Liquidsoap or mixer command.
+
+Responses disable caching and nginx buffering. Closing the downstream client
+closes the upstream Icecast listener. The connection has an eight-second header
+timeout; missing mounts, unreachable Icecast, and non-audio responses return
+502. An interrupted stream ends the client connection, which must explicitly
+reconnect. No public listener URL is guessed or used as a fallback.
+
+`palazzo_program_monitor_connections` counts active return connections.
+`palazzo_program_monitor_sessions_total{result="opened|closed|aborted|failure"}`
+counts connection transitions, distinguishing client cancellation from failure.
+The standard private HTTP metrics include the normalized output route. Monitor
+metrics are included in `/metrics`; labels contain no program IDs, URLs, or
+free-form errors. This return tests Icecast output, not the public DNS/CDN path.
+
 ## Broadcast Automation Lifecycle
 
 Lifecycle routes are private and program-scoped. Network isolation is the
