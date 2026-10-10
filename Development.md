@@ -149,3 +149,16 @@ API rather than publishing port `14000`.
 | Stream server | Icecast2 | system package |
 | Language | TypeScript | ^5.7 |
 | Runtime | Node.js | 22.22.0 image digest |
+
+## Production dependency gate
+
+Run `npm ci`, `npm test`, `npm run typecheck`, and
+`npm audit --omit=dev --audit-level=high` before publishing. NestJS remains on
+major version 11. `package.json` pins Fastify 5.12.5 through an override because
+the adapter's bundled version did not pass the production audit. Remove/update
+that override only when the resolved adapter dependency is patched and the
+private HTTP, audio-return, telemetry, and pinned runtime checks pass.
+
+Dockerode is not a runtime dependency: the stream service controls its
+Liquidsoap child process directly. Production metrics and their scrape boundary
+remain unchanged by dependency repairs.
