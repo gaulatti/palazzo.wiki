@@ -5,3 +5,4 @@
 - [Configuration](Configuration)
 - [Deployment](Deployment)
 - [Development](Development)
+- [Continuous Verification](Continuous-Verification)

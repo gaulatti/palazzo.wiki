@@ -2,7 +2,8 @@
 
 ## Prerequisites
 
-- **Node.js 22+**
+- **Node.js 22.22.0** (the version pinned in CI and the container)
+- **ffmpeg and ffprobe** — required by media/coverage tests
 - **Liquidsoap** — for running the audio engine locally
 - **Icecast2** — for the streaming server
 - **Docker** — optional, for containerised development
@@ -27,7 +28,8 @@ The API starts on `http://localhost:3100`. Liquidsoap and Icecast2 must be runni
 | Command | Description |
 |---------|-------------|
 | `npm run build` | Compile TypeScript (`nest build`) |
-| `npm test` | Build and run protocol, replay, recovery, and script tests |
+| `npm test` | Build and run application tests |
+| `npm run test:coverage` | Build, run all unit/media tests, and enforce exact 100% line/branch coverage per application file |
 | `npm run typecheck` | Type-check without emitting files |
 | `npm run start` | Start production server |
 | `npm run start:dev` | Start with file watch and auto-restart |
@@ -162,3 +164,28 @@ private HTTP, audio-return, telemetry, and pinned runtime checks pass.
 Dockerode is not a runtime dependency: the stream service controls its
 Liquidsoap child process directly. Production metrics and their scrape boundary
 remain unchanged by dependency repairs.
+
+## Complete application coverage and CI
+
+`npm run test:coverage` uses pinned c8 with source maps over every compiled
+application JavaScript file. `--all` includes unloaded modules and bootstrap;
+there are no application-path exclusions or coverage-ignore comments. Native
+Istanbul JSON, summary JSON and LCOV are written under `coverage/`.
+
+The shared Clouseau checker separately compares `coverage-final.json` against
+all executable files under `src/`, validates native counters and requires exact,
+nonempty 100% line and branch coverage. Rounded percentages and omitted source
+files cannot pass. Type-checking and the production dependency audit must pass
+as well.
+
+Tests cover real Fastify bootstrap/CORS and module wiring, HTTP and Telnet
+boundaries, media-probe validation, command idempotency, durable journals,
+telemetry/SSE recovery, bounded metrics, subprocess restarts and immutable filler
+storage. Fault-injection tests explicitly control external sockets, subprocess
+responses and filesystem failures. Command-ordering fixtures provide explicit
+probe metadata; missing probe results never create production readiness.
+
+The separate pinned container check uses actual ffmpeg, Liquidsoap and Icecast
+for media preparation, lifecycle Start/Stop, output bytes and Prometheus parsing.
+Those checks run in parallel with unit tests and must both succeed before the
+combined `verify` check can pass. See [Continuous Verification](Continuous-Verification).
