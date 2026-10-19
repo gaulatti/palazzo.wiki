@@ -77,6 +77,10 @@ Control and telemetry use Liquidsoap's built-in Telnet server on port `14000`.
 It is bound to `127.0.0.1` inside the container because the protocol has no
 authentication. Palazzo keeps one connection open, serializes commands, and
 parses the protocol's standalone `END` response delimiter incrementally.
+After a command timeout, the replacement connection starts with a clean response
+buffer. Delayed data, close, error and write callbacks from the old connection
+cannot complete or reject a command on its replacement. This preserves the
+existing command timeout, bounded retries and reconnect metric semantics.
 
 ### Authoritative Playback Telemetry
 
