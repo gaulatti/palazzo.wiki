@@ -10,6 +10,7 @@ keeps the API on host loopback and the private Docker network.
 ```bash
 cp .env.example .env
 # edit .env with your configuration
+docker network create broadcast-control 2>/dev/null || true
 docker compose up -d
 ```
 
@@ -29,15 +30,24 @@ services:
     environment:
       - PALAZZO_PORT=3100
       - PALAZZO_INSTANCE_ID=${PALAZZO_INSTANCE_ID:-palazzo-local}
+      - PROGRAM_ID=${PROGRAM_ID:-program-local}
+      - LIFECYCLE_TRANSITION_TIMEOUT_MS=${LIFECYCLE_TRANSITION_TIMEOUT_MS:-5000}
       - ICECAST_PORT=${ICECAST_PORT:-8000}
       - ICECAST_SOURCE_PASSWORD=${ICECAST_SOURCE_PASSWORD:-palazzo-source}
     ports:
       - "127.0.0.1:${PALAZZO_PORT:-3100}:3100"
       - "127.0.0.1:${ICECAST_PORT:-8000}:${ICECAST_PORT:-8000}"
     restart: unless-stopped
+    volumes:
+      - palazzo-fillers:/var/lib/palazzo/fillers
 ```
 
 The Icecast port is bound to `127.0.0.1` on the host for security. If you need public access to the stream, change to port mapping to remove the bind address (or use a reverse proxy).
+
+The `palazzo-fillers` named volume holds the prepared filler versions, the
+durable playback event sequence cursor, and the playout idempotency journal.
+Removing it discards that state; see [Configuration](Configuration) for the
+paths and their defaults.
 
 ### Watch Mode (Development)
 
@@ -52,6 +62,7 @@ docker run -d --name palazzo \
   --env-file .env \
   -p 127.0.0.1:3100:3100 \
   -p 127.0.0.1:8000:8000 \
+  --volume palazzo-fillers:/var/lib/palazzo/fillers \
   palazzo
 ```
 
@@ -74,6 +85,13 @@ docker run -d --name palazzo \
 │                                             │
 │  /tmp/palazzo/                              │
 │  └─ stream.liq     generated Liquidsoap cfg │
+│                                             │
+│  /run/palazzo/                              │
+│  └─ active-filler.m3u  watched filler list  │
+│                                             │
+│  /var/lib/palazzo/fillers/                  │
+│  └─ prepared versions, sequence cursor,     │
+│     playout journal (mounted volume)        │
 │                                             │
 │  /etc/icecast2/                             │
 │  └─ icecast.xml    generated Icecast cfg    │
@@ -109,33 +127,53 @@ flowchart LR
     Deploy --> Gate{"ON_PREMISES=true?"}
     Gate -->|yes| Host["SSH to on-premises host"]
     Gate -->|no| Cumulus["OIDC and SSM to Cumulus"]
-    Host --> Pull["docker pull"]
-    Cumulus --> Pull
-    Pull --> Stop["docker stop/rm old"]
-    Stop --> Run["docker run new"]
+    Host --> Candidate["Start palazzo-candidate"]
+    Cumulus --> Candidate
+    Candidate --> Check{"Transport and lifecycle checks pass?"}
+    Check -->|no| Abort["Remove candidate, keep live container"]
+    Check -->|yes| Swap["Stop and rename live container to palazzo-rollback"]
+    Swap --> Run["Start new palazzo container"]
+    Run --> Verify{"Deployed checks pass?"}
+    Verify -->|no| Rollback["Remove new container, restore palazzo-rollback"]
+    Verify -->|yes| Done["Remove rollback container"]
 ```
 
 ### Build Job
 
 - Checks out code
 - Logs into `ghcr.io` using `DEPLOYMENT_TOKEN` secret
-- Builds Docker image: `ghcr.io/<repo>/palazzo:latest`
+- Builds Docker image tagged with both the commit SHA and `latest`
 - Injects the Git commit SHA as the bounded `palazzo_build_info` version
-- Pushes to GitHub Container Registry
+- Pushes both tags to GitHub Container Registry
 
 ### Deploy Job
 
 - Uses SSH and `DEPLOY_SSH_KEY` when `ON_PREMISES=true`
 - Otherwise uses GitHub OIDC, Route 53, and SSM for Cumulus
-- Pulls the latest image
-- Stops and removes the existing `palazzo` container
-- Starts a new container with:
+- Pulls the immutable commit-SHA image
+- Starts a `palazzo-candidate` container on the private `broadcast-control`
+  network and polls `GET /playback/state` inside it until Liquidsoap is running
+  and connected and Icecast is connected, or the bounded attempts are exhausted
+- Removes the candidate and leaves the live container untouched when the
+  candidate check fails
+- Only after the candidate passes, stops and renames the existing `palazzo`
+  container to `palazzo-rollback`
+- Starts the new `palazzo` container with:
   - Port `PALAZZO_PORT` bound to `127.0.0.1` and mapped to internal `3100`
   - Port `ICECAST_PORT` bound to `127.0.0.1` mapped to internal `8000`
   - `ICECAST_SOURCE_PASSWORD` from secrets
   - membership in the private `broadcast-control` network
+  - the `palazzo-fillers` volume at `/var/lib/palazzo/fillers`
   - Docker's bounded host-local `local` log driver (three 10 MB files)
   - `--restart=always`
+- Repeats the transport and lifecycle check against the new container; on
+  failure it removes the new container and restarts `palazzo-rollback`
+- Removes `palazzo-rollback` only after the deployed container passes
+
+A deployment that leaves a `palazzo-candidate` or `palazzo-rollback` container
+behind stops with an operator-review error instead of overwriting it. A
+successful deploy job is evidence of this workflow step only; it does not prove
+external listener health or which image bytes are serving traffic.
 
 The image pins Liquidsoap 2.4.5 and Node 22.22.0 by immutable
 multi-architecture image digests. The build verifies both runtime versions.
@@ -146,7 +184,7 @@ new Liquidsoap version before deployment.
 
 | Secret | Purpose |
 |--------|---------|
-| `DEPLOYMENT_TOKEN` | GitHub personal access token for GHCR |
+| `DEPLOYMENT_TOKEN` | GitHub personal access token for GHCR and SSM deployment |
 | `DEPLOY_HOST` | Deployment target hostname/IP |
 | `DEPLOY_USER` | SSH username |
 | `DEPLOY_SSH_KEY` | SSH private key for authentication |
@@ -154,6 +192,7 @@ new Liquidsoap version before deployment.
 
 | Variable | Purpose |
 |----------|---------|
+| `ON_PREMISES` | `true` selects the SSH deployment path; otherwise Cumulus via SSM |
 | `PALAZZO_PORT` | Host port for the API |
 | `ICECAST_PORT` | Host port for Icecast |
 | `PROGRAM_ID` | Alcantara program owned by this Palazzo instance |

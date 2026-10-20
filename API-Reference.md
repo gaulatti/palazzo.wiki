@@ -30,14 +30,29 @@ without audible replay, including after process restart.
 | POST | `/v1/programs/{programId}/playback/song/stop` |
 | POST | `/v1/programs/{programId}/playback/instant` |
 | POST | `/v1/programs/{programId}/playback/instant/stop` |
+| PUT, GET | `/v1/programs/{programId}/playback/preflight` |
 | GET | `/v1/programs/{programId}/playback/state` |
 | GET | `/v1/programs/{programId}/playback/events` |
 | GET, PUT | `/v1/programs/{programId}/mixer` |
 
+`POST /v1/programs/{programId}/playback/instant` requires a body `programId`
+matching the path, a bounded `playbackId`, and a `url`; it is rejected with 400
+otherwise and with 409 when automation is not ready. The program-scoped mixer
+`PUT` also requires readiness.
+
+`PUT /v1/programs/{programId}/playback/preflight` accepts a bounded batch of
+upcoming assets and returns `ready`, `quarantined`, or `expired` states with a
+closed reason, `checkedAt`, `expiresAt`, and verified media facts; the URL and
+its digest are never returned. `GET` on the same path returns the retained
+states for the program. See [Media Preflight](Media-Preflight) for bounds,
+reason classes, and cache behavior.
+
 The SSE contract adds `intro.started`, `intro.ended`, and
 `intro.failed`, correlated by intro playback ID, parent song playback ID,
-program ID, request ID, and URL. State includes active or failed intro state
-plus intro RMS/peak.
+program ID, and request ID. Event payloads are sanitized: URL-, token-,
+password-, and credential-shaped fields are removed, so callers obtain signed
+media URLs from their scheduling owner rather than from the event stream. State
+includes active or failed intro state plus intro RMS/peak.
 
 ## Program audio return
 
@@ -75,8 +90,30 @@ require `Idempotency-Key` and `X-Command-Sequence` headers.
 | `POST` | `/v1/programs/{programId}/automation/start` | Reach Ready without restarting Liquidsoap or Icecast |
 | `POST` | `/v1/programs/{programId}/automation/stop` | Flush songs/instants and reach idle without disconnecting Icecast |
 
+`POST .../automation/start` additionally requires `X-Filler-Version`; a missing
+header returns 400 and an unprepared version returns 409. A key reused for a
+different action, sequence, or filler version returns 409, as does a sequence
+that is not newer than the last accepted command. A readiness timeout or failed
+queue clear returns 503 with `actualState: "failed"`; replaying that same key
+returns 503 again with `duplicate: true`.
+
 See [Broadcast Lifecycle](Broadcast-Lifecycle) for state, idempotency, failure,
 security, and recovery semantics.
+
+## Immutable radio filler
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `PUT` | `/v1/programs/{programId}/fillers/{version}` | Prepare or idempotently inspect an immutable version |
+| `GET` | `/v1/programs/{programId}/fillers/{version}` | Read bounded readiness or failure state |
+
+`PUT` requires `Idempotency-Key`, and the JSON `commandId` must equal it.
+`assets` contains one to 100 `{id, sha256, downloadUrl}` objects; `mode` is
+`ordered` or `shuffle`, and shuffle also requires a bounded `shuffleSeed`.
+Invalid identifiers, checksums, URLs, or counts return 400. Reusing a version
+with different immutable content returns 409. A preparation failure returns 400
+with a bounded `reason`. See [Radio Filler](Radio-Filler) for storage,
+validation, and activation semantics.
 
 ---
 
@@ -94,6 +131,12 @@ Returns stream health and metadata.
   "streamName": "Palazzo",
   "running": true,
   "uptime": 123456,
+  "filler": {
+    "activeVersion": "prepare-2026-08-24-a",
+    "activeReady": true,
+    "preparationStatus": "idle",
+    "preparedVersions": 2
+  },
   "playback": {
     "instanceId": "palazzo-production",
     "bootId": "816f3e89-5010-4fea-8c3b-38bd72fb43ac",
@@ -109,6 +152,7 @@ Returns stream health and metadata.
 | `streamName` | `string` | Public stream name |
 | `running` | `boolean` | Whether the Liquidsoap process is alive |
 | `uptime` | `number` | Milliseconds since service start |
+| `filler` | `object` | Active filler version, whether a validated binding exists, current preparation status, and prepared version count |
 | `playback` | `object` | Same authoritative snapshot returned by `GET /playback/state` |
 
 ---
@@ -230,6 +274,9 @@ values. A transport failure never fabricates a track end.
     "staleSince": null,
     "lastSampleAt": "2026-08-23T17:26:21.830Z"
   },
+  "icecast": {
+    "connected": true
+  },
   "track": {
     "playbackRequestId": "7592470c-5707-4e67-a6ef-bbc2417c1035",
     "title": "My Song",
@@ -237,10 +284,12 @@ values. A transport failure never fabricates a track end.
     "url": "https://example.com/song.mp3",
     "startedAt": "2026-08-23T17:26:21.020Z"
   },
+  "intro": null,
   "positionSeconds": 12.4,
   "remainingSeconds": 187.6,
   "levels": {
     "song": { "rms": 0.12, "peak": 0.31 },
+    "intro": { "rms": 0.0, "peak": 0.0 },
     "instant": { "rms": 0.0, "peak": 0.0 },
     "output": { "rms": 0.12, "peak": 0.31 }
   }
@@ -273,8 +322,9 @@ Prometheus text exposition includes service/build identity, Node/process
 collectors, child/connection/degraded state, sample age, song/instant/output
 RMS and peak, lifecycle, parsing, polling, bounded Liquidsoap dependency and
 retry outcomes, replay-buffer/drop/coalescing behavior, active SSE subscribers,
-and HTTP count/duration by normalized route. Labels are closed enums and never
-contain program or instance IDs, track metadata, request IDs, URLs,
+HTTP count/duration by normalized route, filler preparation gauges and
+counters, and program monitor connection metrics. Labels are closed enums and
+never contain program or instance IDs, track metadata, request IDs, URLs,
 credentials, or free-form errors.
 
 ---
@@ -350,7 +400,11 @@ All endpoints return standard HTTP status codes:
 | Status | Meaning |
 |--------|---------|
 | `200` | Success |
-| `400` | Bad request — missing required field or upstream fetch failure |
+| `400` | Bad request — missing or invalid field, invalid media, or upstream fetch failure |
+| `404` | Unknown program ID on a program-scoped route |
+| `409` | Conflict — automation not ready, unprepared or immutable filler version, or idempotency key/sequence reuse |
+| `502` | Program audio return could not open a valid Icecast audio response |
+| `503` | Lifecycle transition failed (readiness timeout or queue clear failure) |
 | `5xx` | Server error — Liquidsoap not running, Telnet connection failed |
 
 Error body format:

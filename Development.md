@@ -23,6 +23,12 @@ npm run start:dev
 
 The API starts on `http://localhost:3100`. Liquidsoap and Icecast2 must be running separately outside the container for local dev.
 
+`PROGRAM_ID` is required: startup fails when it is empty. The durable paths
+(`RADIO_FILLER_STORE_DIR`, `PLAYBACK_EVENT_SEQUENCE_PATH`,
+`PLAYOUT_COMMAND_JOURNAL_PATH`) default inside `/var/lib/palazzo/fillers`, so a
+local run needs a writable directory there or explicit overrides. See
+[Configuration](Configuration).
+
 ## Scripts
 
 | Command | Description |
@@ -47,7 +53,10 @@ src/
 └── stream/
     ├── stream.module.ts    # Feature module
     ├── stream.controller.ts # REST endpoints
-    ├── stream.service.ts   # Liquidsoap engine management and polling
+    ├── stream.service.ts   # Liquidsoap engine management, polling, playout journal, preflight
+    ├── broadcast-lifecycle.service.ts # Automation Start/Stop state and idempotency
+    ├── filler-store.service.ts # Immutable filler preparation, validation, activation
+    ├── program-monitor.service.ts # Private program audio return relay
     ├── liquidsoap-script.ts # Versioned script generator
     ├── liquidsoap-telnet.client.ts # Persistent framed command client
     ├── metrics.interceptor.ts # Bounded-cardinality HTTP metrics
@@ -63,20 +72,43 @@ interface SongPayload {
   url: string;
   title?: string;
   artist?: string;
+  coverUrl?: string;
+  playbackRequestId?: string;
 }
 
 interface InstantPayload {
   url: string;
   volume?: number;
+  playbackRequestId?: string;
+}
+
+interface ProgramInstantPayload extends InstantPayload {
+  programId: string;
+  playbackId: string;
+}
+
+interface ProgramSongPayload {
+  song: ProgramAsset & { title?: string; artist?: string; coverUrl?: string };
+  intro?: ProgramAsset & {
+    gain?: number;
+    duckGain?: number;
+    fadeInSeconds?: number;
+    fadeOutSeconds?: number;
+  };
 }
 
 interface MixerPayload {
+  mainVolume?: number;
   songVolume?: number;
   instantVolume?: number;
   songMuted?: boolean;
   instantMuted?: boolean;
 }
 ```
+
+`ProgramAsset` carries `programId`, `playbackId`, and `url`. Gains must be
+numbers between 0 and 1; intro fades must be between 0 and 5 seconds. Invalid
+values return 400 before any Liquidsoap command.
 
 ## Adding Features
 
@@ -94,13 +126,21 @@ async myEndpoint(@Body() data: MyPayload) {
 
 // stream.service.ts
 async myCommand(data: MyPayload): Promise<void> {
-  await this.telnet(`my.command ${this.esc(data.field)}`);
+  await this.telnet.send(`my.command ${this.esc(data.field)}`);
 }
 ```
 
+`StreamService` serializes Telnet operations through a single promise tail, so
+new commands should go through `this.telnet.send(...)` rather than opening a
+socket directly.
+
 ### New Liquidsoap sources
 
-Modify the script template in `StreamService.onModuleInit()` to add new sources, fallbacks, or processing chains. The Liquidsoap Telnet command reference is available at [liquidsoap.info](https://www.liquidsoap.info/doc-script/reference.html).
+Modify the script template in `src/stream/liquidsoap-script.ts` to add new
+sources, fallbacks, or processing chains. `StreamService.onModuleInit()`
+validates the generated script with `liquidsoap --check` before spawning the
+long-lived process, so a script error fails startup instead of leaving a broken
+engine. The Liquidsoap Telnet command reference is available at [liquidsoap.info](https://www.liquidsoap.info/doc-script/reference.html).
 
 ## Docker Development
 
@@ -121,13 +161,13 @@ The Liquidsoap Telnet server listens on `127.0.0.1:14000` inside the container. 
 telnet 127.0.0.1 14000
 
 # Useful commands
-songs.skip           # skip current song
-intros.skip          # stop the armed recorded intro
-instants.skip        # stop all instants
-palazzo.arm_intro ID # arm a prepared intro for one parent song
-palazzo.snapshot     # authoritative position, levels, and current metadata
-palazzo.events       # bounded engine lifecycle journal
-help                 # list available commands
+songs.flush_and_skip   # skip current song and clear the song queue
+intros.flush_and_skip  # clear the armed recorded intro
+instants.flush_and_skip # clear all instants
+palazzo.arm_intro ID   # arm a prepared intro for one parent song
+palazzo.snapshot       # authoritative position, levels, and current metadata
+palazzo.events         # bounded engine lifecycle journal
+help                   # list available commands
 ```
 
 The Telnet socket must remain loopback-only because Liquidsoap does not
