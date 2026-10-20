@@ -15,13 +15,14 @@ purpose contract, models, repair bound and deployment workflow.
    only from its own run and attempt. Clouseau validates the original `src/`
    inventory and native Istanbul counters, including unloaded source files.
 3. A separate read-only metadata job loads only main and the pinned reviewer.
-   Its explicit waiting step makes no model calls until the real PR CI run and
-   all required verification steps succeed.
-4. The examiner and independent challenger assess each material capability and
+   It waits for the exact PR revision's required checks to succeed. A stamped PR
+   then receives signature, source, policy, expiry and score verification without
+   AI credentials or calls. A malformed stamp holds approval without a paid retry.
+4. For an unstamped PR, the examiner and independent challenger assess each material capability and
    mechanism. Fit, Need and Proportionality must each reach 80. A causal technical
    finding at 70 or higher blocks; integrity and completeness gates cannot be
    averaged away. The PR receives scored findings and their source evidence.
-5. Jev handles domain fit, excess abstraction and excess authority when its
+5. For that CI AI route, Jev handles domain fit, excess abstraction and excess authority when its
    evidence is decisive. DeepSeek grades remaining and unresolved factors in a
    combined batch. Settled negatives remain in the evidence ledger; automated
    investigation must establish resolution rather than sample again for a pass.
@@ -59,3 +60,37 @@ Cumulus candidate/rollback path.
 Documentation-only changes do not rebuild production. A merged PR, a successful
 deployment workflow, and actual live playback are separate milestones. Do not
 report the station deployed or healthy from a green CI or merge alone.
+
+## Required local review for agents
+
+Before creating any PR, agents must run the current shared Clouseau skill using
+their authenticated coding harness, fix its reported findings, and rerun review
+after repairs against the final committed change. The review must pass before
+the agent creates a ready PR. Preserve negative results and follow the shared
+repair bound; unresolved findings stop PR creation.
+
+Publish the passing signed receipt and put its returned marker in the initial
+PR body. The protected CI verifier checks the enrolled public key, matching
+author, exact source/base, reviewer, policy, evidence, expiry and deterministic
+scores. That path has no AI provider credentials and makes no additional AI
+review calls. Invalid receipts hold approval without a paid fallback.
+
+Manual and dependency-bot PRs without a stamp use the independent CI AI reviewer.
+Every contribution still runs the real tests, exact 100% line/branch coverage and
+container checks. Agent setup needs the local harness login; it remains separate
+from CI installation and API credentials. `AGENTS.md` owns the mandatory agent
+rule and `CLAUDE.md` points to it. Never push directly to protected `main`.
+
+## Reading the review report
+
+The initial report shows a plain-language decision, one scorecard with the
+lowest product scores across both reviewers, and one entry per causal technical
+finding. Each finding states its consequence, blocking score, affected area,
+evidence and required outcome. Rework, reviewer disagreements, owner questions,
+integrity holds and unresolved prior blockers remain visible.
+
+Expand **Scoring and evidence** for the unchanged formulas, individual grades,
+both reviews, source excerpts and persistent finding history. Large audits keep
+lossless linked evidence pages. This formatting uses the existing review record
+and spends no additional model tokens. Review, approval, merge, deployment and
+live playback remain separate results.
